@@ -1,0 +1,102 @@
+{
+  "app": {
+    "name": "YGold",
+    "tagline": "Live UAE Gold Rates & Forecast",
+    "description": "Real-time Dubai gold prices in AED with 5-day forecast"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "rates": "Live Rates",
+    "forecast": "Forecast",
+    "history": "History",
+    "calculator": "Calculator",
+    "alerts": "Alerts",
+    "settings": "Settings",
+    "about": "About"
+  },
+  "rates": {
+    "title": "UAE Gold Rates",
+    "subtitle": "Live prices per gram in AED",
+    "lastUpdated": "Last updated",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing...",
+    "source": "Source",
+    "mockWarning": "Live data unavailable — showing estimated rates",
+    "perGram": "per gram",
+    "purity": "Purity"
+  },
+  "forecast": {
+    "title": "5-Day Price Forecast",
+    "subtitle": "AI-assisted price projection",
+    "disclaimer": "Forecasts are estimates only and do not constitute financial advice.",
+    "confidence": "Confidence",
+    "predicted": "Predicted",
+    "range": "Range",
+    "basis": "Forecast Basis",
+    "selectKarat": "Select Karat"
+  },
+  "history": {
+    "title": "Historical Trends",
+    "subtitle": "Gold price history in AED",
+    "7d": "7 Days",
+    "30d": "30 Days",
+    "90d": "90 Days",
+    "trend": "Trend",
+    "high": "High",
+    "low": "Low",
+    "change": "Change"
+  },
+  "calculator": {
+    "title": "Gold Calculator",
+    "subtitle": "Estimate your gold value in AED",
+    "grams": "Weight (grams)",
+    "karat": "Karat",
+    "result": "Estimated Value",
+    "calculate": "Calculate",
+    "disclaimer": "Estimate only. Actual buy/sell prices may differ from dealers."
+  },
+  "alerts": {
+    "title": "Price Alerts",
+    "subtitle": "Get notified when gold hits your target",
+    "setAlert": "Set Alert",
+    "targetPrice": "Target Price (AED/g)",
+    "direction": "Direction",
+    "above": "Price goes above",
+    "below": "Price drops below",
+    "email": "Email (optional)",
+    "noAlerts": "No alerts set yet.",
+    "delete": "Delete",
+    "active": "Active",
+    "paused": "Paused"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "theme": "Theme",
+    "dark": "Dark",
+    "light": "Light",
+    "preferredKarat": "Preferred Karat",
+    "notifications": "Browser Notifications",
+    "emailAlerts": "Email Alerts",
+    "email": "Your Email",
+    "save": "Save Settings",
+    "saved": "Settings saved!"
+  },
+  "about": {
+    "title": "About YGold",
+    "subtitle": "Your trusted UAE gold dashboard"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Something went wrong",
+    "retry": "Try Again",
+    "noData": "No data available",
+    "aed": "AED",
+    "today": "Today",
+    "bullish": "Bullish",
+    "bearish": "Bearish",
+    "stable": "Stable",
+    "up": "Up",
+    "down": "Down"
+  }
+}
