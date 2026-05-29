@@ -11,6 +11,12 @@
     "FORECAST_HISTORY_DAYS": "30",
     "CHROMIUM_REMOTE_URL": "https://github.com/Sparticuz/chromium/releases/download/v131.0.1/chromium-v131.0.1-pack.tar"
   },
+  "crons": [
+    {
+      "path": "/api/cron/snapshot",
+      "schedule": "0 * * * *"
+    }
+  ],
   "functions": {
     "src/app/api/gold-rates/route.ts": {
       "maxDuration": 30

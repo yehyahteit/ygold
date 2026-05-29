@@ -66,8 +66,8 @@ export function ForecastChart({ history, forecast, karat }: Props) {
         <Tooltip
           contentStyle={{ backgroundColor: '#111', border: '1px solid #222', borderRadius: '10px', fontSize: 12 }}
           labelFormatter={(l: string) => format(parseISO(l), 'dd MMM yyyy')}
-          formatter={(v: number | undefined, name: string) =>
-            v !== undefined ? [`AED ${v.toFixed(2)}`, name] : ['-', name]
+          formatter={(v: unknown, name: string) =>
+            typeof v === 'number' ? [`AED ${v.toFixed(2)}`, name] : ['-', name]
           }
         />
 
