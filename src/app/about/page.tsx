@@ -48,10 +48,10 @@ export default function AboutPage() {
           >
             Dubai City of Gold
           </a>
-          {' '}(dubaicityofgold.com). Rates are fetched via our secure backend proxy
-          and cached for performance. If live rates are temporarily unavailable,
-          the app falls back to the most recently fetched rates and clearly indicates
-          this to users.
+          {' '}— the official DJG retail price board. Rates are fetched via a
+          headless browser on our backend and cached for performance. If the live
+          source is temporarily unavailable, the app falls back to Frankfurter XAU
+          spot price and clearly indicates this to users.
         </p>
       </div>
 

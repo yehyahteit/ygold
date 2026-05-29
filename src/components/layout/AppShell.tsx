@@ -5,10 +5,14 @@ import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
 import { Footer } from './Footer';
 import { useAppStore, useSettings } from '@/lib/store';
+import { useFetchFxRates } from '@/lib/useFxRates';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { settings } = useAppStore();
   const { theme, language } = settings;
+
+  // Fetch FX rates globally on mount, refresh every hour
+  useFetchFxRates();
 
   // Apply theme class and RTL direction to <html>
   useEffect(() => {

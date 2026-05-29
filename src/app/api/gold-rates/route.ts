@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getLiveGoldRates, refreshGoldRates } from '@/services/goldService';
 import { ApiResponse, GoldRates } from '@/types';
 
-export const runtime = 'nodejs'; // required for fetch + cache
+export const runtime = 'nodejs';    // required for Puppeteer + fetch
+export const maxDuration = 30;      // allow up to 30s — Puppeteer needs ~5–8s
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);

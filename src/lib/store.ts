@@ -6,16 +6,24 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { GoldRates, PriceAlert, UserSettings, Karat } from '@/types';
+import { GoldRates, FxRates, PriceAlert, UserSettings, Karat } from '@/types';
 
 interface AppState {
-  // Live rates
+  // Live gold rates
   rates: GoldRates | null;
   ratesLoading: boolean;
   ratesError: string | null;
   setRates: (rates: GoldRates) => void;
   setRatesLoading: (loading: boolean) => void;
   setRatesError: (error: string | null) => void;
+
+  // FX rates (Frankfurter)
+  fxRates: FxRates | null;
+  fxLoading: boolean;
+  fxError: string | null;
+  setFxRates: (fx: FxRates) => void;
+  setFxLoading: (loading: boolean) => void;
+  setFxError: (error: string | null) => void;
 
   // Alerts (client-side list for UI)
   alerts: PriceAlert[];
@@ -43,13 +51,21 @@ const DEFAULT_SETTINGS: UserSettings = {
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
-      // Rates
+      // Gold rates
       rates: null,
       ratesLoading: false,
       ratesError: null,
       setRates: (rates) => set({ rates, ratesError: null }),
       setRatesLoading: (ratesLoading) => set({ ratesLoading }),
       setRatesError: (ratesError) => set({ ratesError, ratesLoading: false }),
+
+      // FX rates
+      fxRates: null,
+      fxLoading: false,
+      fxError: null,
+      setFxRates: (fxRates) => set({ fxRates, fxError: null }),
+      setFxLoading: (fxLoading) => set({ fxLoading }),
+      setFxError: (fxError) => set({ fxError, fxLoading: false }),
 
       // Alerts
       alerts: [],
@@ -79,5 +95,6 @@ export const useAppStore = create<AppState>()(
 // Selector hooks
 export const useSettings = () => useAppStore((s) => s.settings);
 export const useRates = () => useAppStore((s) => ({ rates: s.rates, loading: s.ratesLoading, error: s.ratesError }));
+export const useFxRates = () => useAppStore((s) => ({ fxRates: s.fxRates, loading: s.fxLoading, error: s.fxError }));
 export const useAlerts = () => useAppStore((s) => s.alerts);
 export const usePreferredKarat = (): Karat => useAppStore((s) => s.settings.preferredKarat);

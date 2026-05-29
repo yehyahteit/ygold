@@ -5,12 +5,26 @@
   "installCommand": "npm install",
   "regions": ["fra1"],
   "env": {
-    "GOLD_SOURCE_URL": "https://dubaicityofgold.com/",
     "GOLD_SOURCE_TIMEOUT": "10000",
     "GOLD_CACHE_TTL": "300",
     "FORECAST_DAYS": "5",
-    "FORECAST_HISTORY_DAYS": "30"
+    "FORECAST_HISTORY_DAYS": "30",
+    "CHROMIUM_REMOTE_URL": "https://github.com/Sparticuz/chromium/releases/download/v131.0.1/chromium-v131.0.1-pack.tar"
   },
+  "functions": {
+    "src/app/api/gold-rates/route.ts": {
+      "maxDuration": 30
+    },
+    "src/app/api/cron/snapshot/route.ts": {
+      "maxDuration": 30
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/snapshot",
+      "schedule": "0 * * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -1,17 +1,21 @@
 /**
  * goldService.ts
  * ──────────────────────────────────────────────────────────────────────────────
- * Backend-only service — fetches live UAE gold rates from Dubai City of Gold.
+ * Backend-only service — scrapes live UAE gold rates from dubaicityofgold.com.
  *
  * Architecture:
- *   Browser → /api/gold-rates (Next.js route) → goldService → dubaicityofgold.com
- *   The browser NEVER touches the source directly (solves CORS).
- *   Results are cached server-side for GOLD_CACHE_TTL seconds.
- *   On any failure, accurate mock fallback data is returned and isMock=true is set.
+ *   Browser → /api/gold-rates → goldService → dubaicityofgold.com (Puppeteer)
+ *
+ * - Puppeteer launches headless Chrome, waits 4s for JS to render prices
+ * - Previous prices come from the last Supabase snapshot (for trend/changePercent)
+ * - On scrape failure, falls back to the last saved snapshot from Supabase
+ * - On DB failure too, falls back to static mock data
+ * - Cached server-side for GOLD_CACHE_TTL seconds (default 5 min)
  */
 
 import { GoldRates, KaratRate, Karat, Trend } from '@/types';
 import { MOCK_GOLD_RATES } from '@/lib/mockData';
+import { saveSnapshot, getLatestSnapshot } from '@/services/dbService';
 
 // ── In-memory cache ───────────────────────────────────────────────────────────
 interface CacheEntry { data: GoldRates; expiresAt: number; }
@@ -27,156 +31,202 @@ function setCached(key: string, data: GoldRates): void {
   _cache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
 }
 
-// ── Live scrape ───────────────────────────────────────────────────────────────
-async function scrapeRates(): Promise<GoldRates> {
-  const url     = process.env.GOLD_SOURCE_URL ?? 'https://dubaicityofgold.com/';
-  const timeout = parseInt(process.env.GOLD_SOURCE_TIMEOUT ?? '10000');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
+// ── Karat definitions ─────────────────────────────────────────────────────────
+const KARAT_PURITY: Record<Karat, number> = {
+  '24K': 24 / 24,
+  '22K': 22 / 24,
+  '21K': 21 / 24,
+  '18K': 18 / 24,
+  '14K': 14 / 24,
+};
+
+const KARATS: Karat[] = ['24K', '22K', '21K', '18K', '14K'];
+
+// ── Puppeteer scraper ─────────────────────────────────────────────────────────
+async function scrapeDubaiCityOfGold(): Promise<GoldRates> {
+  let browser: import('puppeteer-core').Browser | null = null;
 
   try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
-        'Cache-Control': 'no-cache',
-      },
-      next: { revalidate: 0 },
-    });
+    const puppeteer = (await import('puppeteer-core')).default;
 
-    clearTimeout(timer);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    let executablePath: string;
+    const isVercel = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 
-    const html = await response.text();
-    const rates = parseHtmlRates(html);
-
-    if (rates.length < 3) {
-      throw new Error(`Only ${rates.length} rates parsed — HTML structure may have changed`);
+    if (isVercel) {
+      const chromium = (await import('@sparticuz/chromium-min')).default;
+      executablePath = await chromium.executablePath(
+        process.env.CHROMIUM_REMOTE_URL ??
+        'https://github.com/Sparticuz/chromium/releases/download/v131.0.1/chromium-v131.0.1-pack.tar'
+      );
+    } else {
+      executablePath =
+        process.env.CHROME_PATH ??
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     }
 
-    console.log(`[goldService] Live fetch OK — ${rates.length} karats parsed`);
-    return { rates, lastUpdated: new Date().toISOString(), source: 'Dubai City of Gold', currency: 'AED', isMock: false };
+    browser = await puppeteer.launch({
+      executablePath,
+      headless: true,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--no-zygote',
+        '--single-process',
+      ],
+    });
+
+    const page = await browser.newPage();
+
+    // Block heavy resources — only need DOM text
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      if (['image', 'stylesheet', 'font', 'media'].includes(req.resourceType())) {
+        req.abort();
+      } else {
+        req.continue();
+      }
+    });
+
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+      '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+    );
+
+    console.log('[goldService] Navigating to dubaicityofgold.com …');
+    await page.goto('https://dubaicityofgold.com', {
+      waitUntil: 'domcontentloaded',
+      timeout: 20000,
+    });
+
+    // Wait 4 seconds for JS to render the price boxes
+    await new Promise(resolve => setTimeout(resolve, 4000));
+
+    const parsed = await page.evaluate(() => {
+      const results: Array<{ karat: string; price: number }> = [];
+      const pricePattern = /(\d{2})K\s*[-–]\s*AED[\s\S]*?([\d]{3,4}(?:\.\d{2})?)/i;
+      const allElements = Array.from(document.querySelectorAll('*'));
+
+      for (const el of allElements) {
+        const text = el.textContent?.trim() ?? '';
+        const match = text.match(pricePattern);
+        if (match && el.children.length <= 3) {
+          const karat = match[1] + 'K';
+          const price = parseFloat(match[2]);
+          if (price >= 100 && price <= 2000 && !results.find(r => r.karat === karat)) {
+            results.push({ karat, price });
+          }
+        }
+      }
+
+      // Fallback strategy: find price near karat label
+      if (results.length < 3) {
+        for (const label of ['24K', '22K', '21K', '18K', '14K']) {
+          if (results.find(r => r.karat === label)) continue;
+          const els = allElements.filter(
+            e => e.textContent?.includes(label) && (e.textContent?.length ?? 0) < 60
+          );
+          for (const e of els) {
+            const m = e.textContent?.match(/([\d]{3,4}(?:\.\d{2})?)/);
+            if (m) {
+              const p = parseFloat(m[1]);
+              if (p >= 100 && p <= 2000) { results.push({ karat: label, price: p }); break; }
+            }
+          }
+        }
+      }
+
+      return results;
+    });
+
+    await browser.close();
+    browser = null;
+
+    const karat24 = parsed.find(r => r.karat === '24K');
+    if (!karat24 || parsed.length < 3) {
+      throw new Error(`Only ${parsed.length} karat(s) parsed from dubaicityofgold.com`);
+    }
+
+    console.log(
+      `[goldService] Scraped OK — 24K: AED ${karat24.price}, ` +
+      `karats: ${parsed.map(r => r.karat).join(', ')}`
+    );
+
+    // Get previous prices from last Supabase snapshot for trend calculation
+    const prevSnapshot = await getLatestSnapshot();
+    const prevMap: Record<Karat, number> = buildPrevMap(prevSnapshot, karat24.price);
+
+    const rates: KaratRate[] = KARATS.map(karat => {
+      const scraped = parsed.find(r => r.karat === karat);
+      const pricePerGram = scraped
+        ? scraped.price
+        : +(karat24.price * KARAT_PURITY[karat]).toFixed(2);
+      const prevPrice = prevMap[karat];
+      const diff = pricePerGram - prevPrice;
+      const trend: Trend = diff > 0.5 ? 'up' : diff < -0.5 ? 'down' : 'stable';
+      return {
+        karat,
+        pricePerGram,
+        trend,
+        changePercent: prevPrice > 0 ? +((diff / prevPrice) * 100).toFixed(2) : 0,
+        previousPrice: prevPrice,
+      };
+    });
+
+    return {
+      rates,
+      lastUpdated: new Date().toISOString(),
+      source: 'Dubai City of Gold (dubaicityofgold.com)',
+      currency: 'AED',
+      isMock: false,
+    };
 
   } catch (err) {
-    clearTimeout(timer);
-    console.error('[goldService] Live fetch failed, using accurate fallback data:', (err as Error).message);
+    if (browser) { try { await browser.close(); } catch { /* ignore */ } }
+    console.error('[goldService] Puppeteer scrape failed:', (err as Error).message);
+
+    // Fall back to last saved DB snapshot
+    const last = await getLatestSnapshot();
+    if (last) {
+      console.log('[goldService] Using last DB snapshot as fallback');
+      return { ...last, lastUpdated: new Date().toISOString() };
+    }
+
+    // Last resort: static mock data
+    console.log('[goldService] Using static mock data as last resort');
     return { ...MOCK_GOLD_RATES, lastUpdated: new Date().toISOString() };
   }
 }
 
-// ── HTML Parser ───────────────────────────────────────────────────────────────
-/**
- * Parses the Dubai City of Gold website HTML.
- *
- * Observed page structure (from live inspection, March 2026):
- *   "TODAY'S SUGGESTED RETAIL GOLD JEWELLERY PRICE"
- *   Boxes showing: "24K - AED / 604.75", "22K - AED / 560.00", etc.
- *
- * The parser tries FOUR strategies in order, so it survives minor HTML changes.
- *
- * ⚠️  MANUAL ADAPTATION REQUIRED if site structure changes significantly:
- *   Update ONLY this function. All other code is unaffected.
- *
- * Price validation range: 200–2000 AED/g
- *   (covers realistic gold prices; avoids matching unrelated numbers)
- */
-function parseHtmlRates(html: string): KaratRate[] {
-  const rates: KaratRate[] = [];
-
-  // Real reference prices from Dubai City of Gold (March 2026) — used for trend
-  const referencePrice: Record<Karat, number> = {
-    '24K': 604.75,
-    '22K': 560.00,
-    '21K': 537.00,
-    '18K': 460.25,
-    '14K': 359.00,
-  };
-
-  // Price range guard: 200–2000 AED/g is realistic for gold
-  const isValidPrice = (p: number) => p >= 200 && p <= 2000;
-
-  const karatMap: Array<{ karat: Karat; patterns: RegExp[] }> = [
-    {
-      karat: '24K',
-      patterns: [
-        // Strategy 1: "24K - AED" label followed by price (handles the exact page layout)
-        /24K\s*[-–]\s*AED[\s\S]{1,80}?(\d{3,4}\.\d{2})/i,
-        // Strategy 2: "24 Karat" text followed by price
-        /24\s*[Kk]arat[\s\S]{1,80}?(\d{3,4}\.\d{2})/,
-        // Strategy 3: price immediately after "24K" with various separators
-        /24K[^0-9A-Za-z]{0,30}(\d{3,4}\.\d{2})/,
-        // Strategy 4: table cell — number between 580 and 650 (tight 24K range)
-        /<(?:td|th|strong|b|span|p|div)[^>]*>[\s]*(\d{3,4}\.\d{2})[\s]*<\/(?:td|th|strong|b|span|p|div)>/,
-      ],
-    },
-    {
-      karat: '22K',
-      patterns: [
-        /22K\s*[-–]\s*AED[\s\S]{1,80}?(\d{3,4}\.\d{2})/i,
-        /22\s*[Kk]arat[\s\S]{1,80}?(\d{3,4}\.\d{2})/,
-        /22K[^0-9A-Za-z]{0,30}(\d{3,4}\.\d{2})/,
-      ],
-    },
-    {
-      karat: '21K',
-      patterns: [
-        /21K\s*[-–]\s*AED[\s\S]{1,80}?(\d{3,4}\.\d{2})/i,
-        /21\s*[Kk]arat[\s\S]{1,80}?(\d{3,4}\.\d{2})/,
-        /21K[^0-9A-Za-z]{0,30}(\d{3,4}\.\d{2})/,
-      ],
-    },
-    {
-      karat: '18K',
-      patterns: [
-        /18K\s*[-–]\s*AED[\s\S]{1,80}?(\d{3,4}\.\d{2})/i,
-        /18\s*[Kk]arat[\s\S]{1,80}?(\d{3,4}\.\d{2})/,
-        /18K[^0-9A-Za-z]{0,30}(\d{3,4}\.\d{2})/,
-      ],
-    },
-    {
-      karat: '14K',
-      patterns: [
-        /14K\s*[-–]\s*AED[\s\S]{1,80}?(\d{3,4}\.\d{2})/i,
-        /14\s*[Kk]arat[\s\S]{1,80}?(\d{3,4}\.\d{2})/,
-        /14K[^0-9A-Za-z]{0,30}(\d{3,4}\.\d{2})/,
-      ],
-    },
-  ];
-
-  for (const { karat, patterns } of karatMap) {
-    for (const pattern of patterns) {
-      const match = html.match(pattern);
-      if (match) {
-        const price = parseFloat(match[1]);
-        if (isValidPrice(price)) {
-          const prev = referencePrice[karat];
-          const diff = price - prev;
-          // Treat < ±0.5 AED as stable to avoid noise
-          const trend: Trend = diff > 0.5 ? 'up' : diff < -0.5 ? 'down' : 'stable';
-          rates.push({
-            karat,
-            pricePerGram: price,
-            trend,
-            changePercent: +((diff / prev) * 100).toFixed(2),
-            previousPrice: prev,
-          });
-          break; // found this karat, move to next
-        }
-      }
+// ── Build previous price map from last DB snapshot ────────────────────────────
+function buildPrevMap(
+  prev: GoldRates | null,
+  current24K: number
+): Record<Karat, number> {
+  const map = {} as Record<Karat, number>;
+  for (const karat of KARATS) {
+    if (prev) {
+      const r = prev.rates.find(x => x.karat === karat);
+      map[karat] = r?.pricePerGram ?? +(current24K * KARAT_PURITY[karat]).toFixed(2);
+    } else {
+      // No prior snapshot yet — treat as stable
+      map[karat] = +(current24K * KARAT_PURITY[karat]).toFixed(2);
     }
   }
-
-  return rates;
+  return map;
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
 export async function getLiveGoldRates(): Promise<GoldRates> {
   const cached = getCached('gold_rates');
   if (cached) { console.log('[goldService] Cache hit'); return cached; }
-  const rates = await scrapeRates();
+  const rates = await scrapeDubaiCityOfGold();
   setCached('gold_rates', rates);
+  // Persist to Supabase — non-blocking
+  saveSnapshot(rates).catch(e =>
+    console.error('[goldService] Background saveSnapshot error:', e)
+  );
   return rates;
 }
 

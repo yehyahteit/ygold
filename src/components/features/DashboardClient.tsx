@@ -5,6 +5,7 @@ import { TrendingUp, BarChart2, Calculator, Bell } from 'lucide-react';
 import Link from 'next/link';
 import { GoldRatesGrid } from './GoldRatesGrid';
 import { LastSyncWidget } from './LastSyncWidget';
+import { FxStrip } from './FxStrip';
 import { MiniTrendChart } from '../charts/MiniTrendChart';
 import { MarketSummaryCard } from '../ui/MarketSummaryCard';
 import { KPICard } from '../ui/KPICard';
@@ -78,6 +79,9 @@ export function DashboardClient() {
               </span>
             </div>
           )}
+
+          {/* FX strip — live currency equivalents */}
+          {rate24K && <FxStrip aedAmount={rate24K.pricePerGram} />}
         </div>
       </div>
 

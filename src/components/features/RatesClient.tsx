@@ -15,7 +15,7 @@ export function RatesClient() {
       <PageHeader
         icon={TrendingUp}
         title="Live UAE Gold Rates"
-        subtitle="Real-time prices per gram in AED from Dubai City of Gold"
+        subtitle="Real-time prices per gram in AED · Dubai City of Gold"
       >
         <a
           href="https://dubaicityofgold.com"
