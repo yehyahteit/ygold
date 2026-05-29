@@ -13,7 +13,7 @@ export function RatesClient() {
   return (
     <div className="space-y-8 animate-fade-in">
       <PageHeader
-        icon={TrendingUp}
+        icon={<TrendingUp size={22} style={{ color: '#C9A94A' }} />}
         title="Live UAE Gold Rates"
         subtitle="Real-time prices per gram in AED · Dubai City of Gold"
       >

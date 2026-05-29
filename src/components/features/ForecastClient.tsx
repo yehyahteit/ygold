@@ -48,7 +48,7 @@ export function ForecastClient() {
   return (
     <div className="space-y-8 animate-fade-in">
       <PageHeader
-        icon={TrendingUp}
+        icon={<TrendingUp size={22} style={{ color: '#C9A94A' }} />}
         title="5-Day Price Forecast"
         subtitle="AI-assisted gold price projection with confidence ranges"
       />

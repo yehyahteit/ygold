@@ -31,7 +31,7 @@ export function SettingsClient() {
 
   return (
     <div className="space-y-8 animate-fade-in">
-      <PageHeader icon={Settings} title="Settings" subtitle="Personalise your YGold experience" />
+      <PageHeader icon={<Settings size={22} style={{ color: '#C9A94A' }} />} title="Settings" subtitle="Personalise your YGold experience" />
 
       <div className="max-w-lg card space-y-0 divide-y divide-gray-800">
         {/* Language */}

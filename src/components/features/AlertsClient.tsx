@@ -22,7 +22,7 @@ export function AlertsClient() {
   return (
     <div className="space-y-8 animate-fade-in">
       <PageHeader
-        icon={Bell}
+        icon={<Bell size={22} style={{ color: '#C9A94A' }} />}
         title="Price Alerts"
         subtitle="Get notified when gold reaches your target price"
       />

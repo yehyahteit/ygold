@@ -45,7 +45,7 @@ export function HistoryClient() {
   return (
     <div className="space-y-8 animate-fade-in">
       <PageHeader
-        icon={BarChart2}
+        icon={<BarChart2 size={22} style={{ color: '#C9A94A' }} />}
         title="Historical Trends"
         subtitle="UAE gold price history with trend analysis"
       />

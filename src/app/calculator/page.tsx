@@ -12,7 +12,7 @@ export default function CalculatorPage() {
   return (
     <div className="space-y-8 animate-fade-in">
       <PageHeader
-        icon={Calculator}
+        icon={<Calculator size={22} style={{ color: '#C9A94A' }} />}
         title="Gold Calculator"
         subtitle="Estimate the AED value of your gold by weight and karat"
       />

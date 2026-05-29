@@ -11,7 +11,7 @@ export default function AboutPage() {
   return (
     <div className="space-y-8 animate-fade-in max-w-3xl">
       <PageHeader
-        icon={Info}
+        icon={<Info size={22} style={{ color: '#C9A94A' }} />}
         title="About YGold"
         subtitle="Your premium UAE gold rate dashboard"
       />
